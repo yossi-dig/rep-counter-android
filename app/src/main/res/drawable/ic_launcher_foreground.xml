@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A bold "13" reps glyph, centered in the safe zone (66dp inner) -->
+    <group android:translateX="22" android:translateY="22">
+        <path
+            android:fillColor="#E24B4A"
+            android:pathData="M14,18 L14,46 L20,46 L20,24 L26,24 L26,46 L32,46 L32,18 L26,18 L26,22 L20,22 L20,18 Z" />
+        <path
+            android:fillColor="#E24B4A"
+            android:pathData="M40,18 L40,24 L46,24 L46,30 L40,30 L40,36 L46,36 L46,40 L40,40 L40,46 L52,46 L52,40 L52,36 L52,30 L52,24 L52,18 Z" />
+    </group>
+</vector>
