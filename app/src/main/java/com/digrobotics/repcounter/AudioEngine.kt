@@ -15,12 +15,14 @@ import kotlin.concurrent.thread
  * Audio capture engine.
  *
  * Opens AudioRecord at the detector's sample rate, reads on a background thread,
- * and pushes float PCM into the StreamingDetector. The detector emits events and
+ * pushes float PCM into the StreamingDetector (for live analysis) and the
+ * RecordingManager (for debug snapshots). The detector emits events and
  * spectrogram columns which the UI drains on its own timer.
  */
 class AudioEngine(
     private val context: Context,
     private val detector: StreamingDetector,
+    private val recorder: RecordingManager? = null,
 ) {
     @Volatile private var running = false
     private var thread: Thread? = null
@@ -68,6 +70,7 @@ class AudioEngine(
                 val n = ar.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
                 if (n > 0) {
                     detector.pushAudio(chunk, 0, n)
+                    recorder?.pushAudio(chunk, n)
                 } else if (n < 0) {
                     Log.e(TAG, "AudioRecord.read returned $n")
                     break

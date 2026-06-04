@@ -5,20 +5,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
-/**
- * UI state exposed to Compose.
- * fluxWindow: last ~6s of flux samples for plot.
- * specWindow: last ~6s of spectrogram columns (each is FloatArray of dB).
- * squeezeMarkers / releaseMarkers: event times in seconds (current set only).
- */
 data class UiState(
     val state: SetController.State = SetController.State.IDLE,
     val count: Int = 0,
@@ -33,6 +30,8 @@ data class UiState(
     val hasPermission: Boolean = false,
     val isRunning: Boolean = false,
     val profile: Profile = Profile(),
+    val lastSavedRecording: File? = null,
+    val saveStatus: String? = null,
 )
 
 class RepCounterViewModel(app: Application) : AndroidViewModel(app) {
@@ -42,10 +41,14 @@ class RepCounterViewModel(app: Application) : AndroidViewModel(app) {
 
     private val detector = StreamingDetector(_profile.value)
     private val controller = SetController(_profile.value)
-    private val audio = AudioEngine(app.applicationContext, detector)
+    private val recorder = RecordingManager(app.applicationContext, _profile.value.sampleRate)
+    private val audio = AudioEngine(app.applicationContext, detector, recorder)
 
     private val _ui = MutableStateFlow(UiState(hasPermission = audio.hasPermission()))
     val ui: StateFlow<UiState> = _ui.asStateFlow()
+
+    private val shareChannel = Channel<File>(Channel.BUFFERED)
+    val shareEvents = shareChannel.consumeAsFlow()
 
     private val fluxWindow = ArrayDeque<StreamingDetector.FluxSample>()
     private val specWindow = ArrayDeque<StreamingDetector.SpecColumn>()
@@ -65,7 +68,7 @@ class RepCounterViewModel(app: Application) : AndroidViewModel(app) {
         loopJob = viewModelScope.launch(Dispatchers.Default) {
             while (true) {
                 tickOnce()
-                delay(33)  // ~30 Hz UI refresh
+                delay(33)
             }
         }
     }
@@ -99,23 +102,57 @@ class RepCounterViewModel(app: Application) : AndroidViewModel(app) {
         controller.profile = p
     }
 
+    /**
+     * Snapshot the last ~60 s of audio + event log + current profile to a zip in
+     * <app-files>/recordings/. Emits a share intent via shareEvents.
+     */
+    fun saveRecording(andShare: Boolean = true) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val summary = mapOf(
+                "count" to controller.count,
+                "state" to controller.state.name,
+                "cadence_rpm" to controller.cadenceRpm().toDouble(),
+                "consistency_std_sec" to controller.consistencyStdSec().toDouble(),
+            )
+            val file = try {
+                recorder.save(_profile.value, summary)
+            } catch (e: Throwable) {
+                _ui.update { it.copy(saveStatus = "Save failed: ${e.message}") }
+                return@launch
+            }
+            _ui.update { it.copy(
+                lastSavedRecording = file,
+                saveStatus = "Saved: ${file.name} (${file.length() / 1024} KB)",
+            ) }
+            if (andShare) shareChannel.trySend(file)
+        }
+    }
+
+    fun clearSaveStatus() {
+        _ui.update { it.copy(saveStatus = null) }
+    }
+
     override fun onCleared() {
         super.onCleared()
         stop()
     }
 
     private suspend fun tickOnce() = withContext(Dispatchers.Default) {
-        // Drain detector outputs
         val events = detector.drainEvents()
         val newFlux = detector.drainFlux()
         val newSpec = detector.drainSpec()
         val now = detector.currentTime
 
-        // Feed events to controller
-        for (e in events) controller.handleEvent(e.timeSec, e.kind)
+        for (e in events) {
+            controller.handleEvent(e.timeSec, e.kind)
+            recorder.pushEvent(
+                e.timeSec,
+                if (e.kind == StreamingDetector.Event.Kind.SQUEEZE) "squeeze" else "release",
+                e.strength,
+            )
+        }
         controller.tick(now)
 
-        // Maintain rolling windows
         fluxWindow.addAll(newFlux)
         specWindow.addAll(newSpec)
         val cutoff = now - WINDOW_SEC

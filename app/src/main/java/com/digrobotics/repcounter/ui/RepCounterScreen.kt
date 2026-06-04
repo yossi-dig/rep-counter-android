@@ -7,6 +7,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,20 +26,38 @@ fun RepCounterScreen(
     state: UiState,
     onReset: () -> Unit,
     onProfileChange: ((Profile) -> Profile) -> Unit,
+    onSaveRecording: () -> Unit,
+    onClearSaveStatus: () -> Unit,
 ) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp)
-            .padding(top = 32.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        StatsRow(state)
-        SpectrogramPanel(state)
-        FluxPanel(state)
-        CalibrationPanel(state.profile, onProfileChange)
-        ActionRow(onReset = onReset)
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.saveStatus) {
+        val msg = state.saveStatus
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            onClearSaveStatus()
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = Color(0xFF0A0A0A),
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp)
+                .padding(top = 32.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            StatsRow(state)
+            SpectrogramPanel(state)
+            FluxPanel(state)
+            CalibrationPanel(state.profile, onProfileChange)
+            ActionRow(onReset = onReset, onSaveRecording = onSaveRecording)
+        }
     }
 }
 
@@ -252,7 +272,7 @@ private fun SliderRow(
 }
 
 @Composable
-private fun ActionRow(onReset: () -> Unit) {
+private fun ActionRow(onReset: () -> Unit, onSaveRecording: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -262,5 +282,10 @@ private fun ActionRow(onReset: () -> Unit) {
             modifier = Modifier.weight(1f),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEFEFEF)),
         ) { Text("Reset count") }
+        Button(
+            onClick = onSaveRecording,
+            modifier = Modifier.weight(1f),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D9E75)),
+        ) { Text("Save & share") }
     }
 }

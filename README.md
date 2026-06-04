@@ -33,6 +33,28 @@ APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
 - Auto-starts counting on first detected squeeze, auto-stops after 30 s or 5 s of silence.
 - Shows: live rolling spectrogram (6 s), flux + adaptive threshold curves, event markers, count, cadence, consistency.
 - Calibration sliders for band, sensitivity (k·MAD), refractory, set timeout, quiet timeout — change live during use.
+- **Save & share**: dumps the last 60 s of audio + the detector's event log + current profile to a zip you can immediately share via the system share sheet (Drive, email, messaging — whatever's installed). Use this when something looked wrong; the bundle has everything needed to reproduce.
+
+## Debug recordings
+
+Tapping **Save & share** writes a zip to `Android/data/com.digrobotics.repcounter/files/recordings/` and opens a share sheet. The zip contains:
+
+- `rep-rec-YYYYMMDD-HHMMSS.wav` — mono 16-bit PCM at the configured sample rate.
+- `rep-rec-YYYYMMDD-HHMMSS.json` — full profile snapshot, every detected event with timestamp, summary (count, cadence, state), device + app version.
+
+To inspect a recording on your laptop without sending it anywhere:
+
+```
+uv run tools/analyze_recording.py path/to/rep-rec-*.zip
+```
+
+This produces a PNG next to the zip showing waveform, spectrogram, and a comparison between the live detector's events (red) and an offline rerun with the same parameters (green). Discrepancies usually indicate streaming-specific issues (e.g. the running-max normalization picking up extra-quiet events).
+
+You can also experiment with different parameters offline:
+
+```
+uv run tools/analyze_recording.py rec.zip --sq-band 1500 6000 --k 3.0 --refractory 0.3
+```
 
 ## File layout
 
